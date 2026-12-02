@@ -8,6 +8,7 @@
     "expo": "~58.0.14",
     "expo-blur": "~58.0.4",
     "expo-constants": "~58.0.12",
+    "expo-crypto": "~58.0.7",
     "expo-image": "~58.0.15",
     "expo-linking": "~58.0.13",
     "expo-router": "~58.0.23",
@@ -16,10 +17,13 @@
     "expo-system-ui": "~58.0.6",
     "expo-web-browser": "~58.0.6",
     "heroui-native": "^1.0.10",
+    "lucide-react-native": "^1.59.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.0",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-keyboard-controller": "1.22.7",
+    "react-native-marked": "^8.3.2",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
@@ -29,7 +33,8 @@
     "tailwind-merge": "^3.7.0",
     "tailwind-variants": "^3.3.1",
     "tailwindcss": "^4.3.3",
-    "uniwind": "^1.12.2"
+    "uniwind": "^1.12.2",
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

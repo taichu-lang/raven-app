@@ -2,21 +2,62 @@
 @import "uniwind";
 @import "heroui-native/styles";
 
-/* 1. 覆盖 HeroUI 的基础语义变量。
-   HeroUI 的 *-soft / *-hover 颜色都由这些变量自动派生（color-mix），
-   大多数情况下只需要改这里。
-   规则：
-   - 必须包在 :root 里（与 HeroUI 官方写法一致）——否则 Tailwind 会编译成
-     :scope 选择器，Uniwind 原生端无法识别，整块覆盖会被静默丢弃；
-   - 覆盖 HeroUI 已有变量可只写一个主题；
-   - 新增自定义变量名必须在所有主题中成对出现（Uniwind 校验）。 */
+/*
+ * Design tokens mirror raven-ai/hero-next/core/styles/base.css — one palette
+ * across web and mobile. How the tokens correspond:
+ *
+ * - Ported 1:1 (same oklch values): --background, --foreground, --muted,
+ *   --default, --border, --separator, --accent, --accent-foreground, --focus,
+ *   and the three shadow variables.
+ * - --accent-soft / --accent-soft-hover: base.css overrides these as base
+ *   variables, which web HeroUI defines. heroui-native has NO such base
+ *   variables — its soft colors are derived --color-* tokens computed from
+ *   --accent. The dark override is therefore expressed as custom variables
+ *   wired onto --color-accent-soft* in the @theme block at the bottom.
+ *   Light keeps HeroUI's default derivation because base.css leaves the
+ *   light soft colors untouched.
+ * - --warning-soft / --danger-soft / --danger-soft-foreground: base.css sets
+ *   them only for dark; those dark values are ported 1:1. The light values
+ *   are app-specific (not from base.css) and exist because Uniwind requires
+ *   custom variable names to appear in every theme.
+ * - Shadow values use rgba() instead of base.css's rgb(... / ...) syntax to
+ *   match heroui-native's own convention; geometry and alpha are identical.
+ * - Not ported (web-only): ::selection, scrollbar styling, streamdown/tiptap
+ *   rules, the rotate-border keyframes, and tooltip delays.
+ *
+ * Override mechanics:
+ * - Overrides must stay inside :root (matching HeroUI's own structure) —
+ *   otherwise Tailwind compiles them to :scope selectors, which Uniwind's
+ *   native side cannot parse, and the whole block is silently dropped.
+ * - Overriding an existing HeroUI variable may be done in one theme only.
+ * - New custom variable names must appear in every theme (Uniwind validates).
+ */
 @layer theme {
   :root {
     @variant light {
+      /* Ground + ink */
+      --background: oklch(0.967 0.003 84); /* #f5f4f2 paper */
+      --foreground: oklch(0.145 0 0); /* #0a0a0a ink */
+
+      /* Hueless neutrals (Tailwind neutral ramp) */
+      --muted: oklch(0.556 0 0); /* neutral-500 #737373 */
+      --default: oklch(0.928 0.005 90); /* warm fill, one step under paper */
+      --border: oklch(0.87 0 0); /* neutral-300 #d4d4d4 */
+      --separator: oklch(0.922 0 0); /* neutral-200 #e5e5e5 */
+
+      /* Light: no surface/field shadows; overlay keeps a soft drop. */
+      --surface-shadow: 0 0 0 0 transparent;
+      --field-shadow: 0 0 0 0 transparent;
+      --overlay-shadow: 0 1px 2px rgba(10, 10, 10, 0.04), 0 20px 40px -24px rgba(10, 10, 10, 0.22);
+
       --accent: oklch(0.6016 0.07 211.92);
       --accent-foreground: oklch(0.9454 0.1444 102.84);
 
-      /* 自定义 soft 变量（dark 中必须同名成对出现） */
+      /* Custom soft variables (must be paired with the dark block below).
+         Light keeps HeroUI's default derivations — base.css overrides soft
+         colors only in dark. --danger-soft* are app-specific. */
+      --accent-soft: color-mix(in oklab, var(--accent) 15%, transparent);
+      --accent-soft-hover: color-mix(in oklab, var(--accent) 20%, transparent);
       --accent-soft-foreground: color-mix(in oklab, var(--accent) 80%, var(--foreground) 20%);
       --warning-soft: color-mix(in oklab, var(--warning) 15%, transparent);
       --danger-soft: oklch(0.8715 0.0685 25.22);
@@ -26,11 +67,30 @@
     @variant dark {
       --accent: oklch(0.3719 0.0166 251.78);
       --accent-foreground: oklch(0.7309 0.1146 84.99);
+
+      /* base.css: the dark accent (L 0.37, nearly grey) cannot produce a
+         visible tint — the default 15% accent-soft lands ΔL≈0.016 from the
+         ground, so selected toggles and soft chips/buttons read as
+         unselected. The dark theme's visible accent hue is the amber
+         accent-foreground, so soft tints mix from it instead (ΔL≈0.09). */
+      --accent-soft: color-mix(in oklab, var(--accent-foreground) 18%, transparent);
+      --accent-soft-hover: color-mix(in oklab, var(--accent-foreground) 24%, transparent);
+
       --focus: oklch(0.9347 0.0128 86.83);
       --border: color-mix(in oklab, var(--focus) 70%, transparent);
 
       --background: oklch(0.235 0 0);
       --default: oklch(0.3492 0.0034 286.22);
+
+      --foreground: oklch(0.945 0.005 84); /* paper-white: the ink mirrored, warm like the paper */
+      --muted: oklch(0.708 0 0); /* neutral-400 #a3a3a3, ~6.6:1 on the dark ground */
+      --separator: oklch(0.32 0 0); /* #333: ~21 levels over the ground, one step under --default */
+
+      /* Invisible like light's, but inset — HeroUI's dark convention, keeps ring utilities interpolable. */
+      --surface-shadow: 0 0 0 0 transparent inset;
+      --field-shadow: 0 0 0 0 transparent inset;
+      /* Same geometry as light's overlay shadow, black at dark-mode strength. */
+      --overlay-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 20px 40px -24px rgba(0, 0, 0, 0.55);
 
       --accent-soft-foreground: oklch(0.9821 0 0);
       --warning-soft: oklch(0.7936 0.1546 90.09 / 23.9%);
@@ -40,10 +100,16 @@
   }
 }
 
-/* 2. 把自定义变量接到 HeroUI 的颜色 token 上。
-   组件类（bg-danger-soft、text-accent-soft-foreground 等）读取的是
-   --color-* token；只定义 --danger-soft 变量本身不会产生任何效果。 */
+/*
+ * Wire the custom variables onto HeroUI's color tokens. Utility classes
+ * (bg-danger-soft, text-accent-soft-foreground, ...) read --color-* tokens;
+ * defining --danger-soft alone has no effect. Because heroui-native derives
+ * --color-accent-soft from --accent instead of a base variable, this block
+ * is also where base.css's dark accent-soft override actually takes effect.
+ */
 @theme inline static {
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-hover: var(--accent-soft-hover);
   --color-accent-soft-foreground: var(--accent-soft-foreground);
   --color-warning-soft: var(--warning-soft);
   --color-danger-soft: var(--danger-soft);

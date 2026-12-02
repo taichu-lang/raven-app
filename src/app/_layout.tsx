@@ -1,27 +1,54 @@
-import '@/global.css';
+import "@/global.css";
 
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { HeroUINativeProvider } from 'heroui-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useUniwind } from 'uniwind';
-
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { AnimatedSplashOverlay } from "@/components/animated-icon";
+import { ChatDrawerContent } from "@/components/chat/drawer-content";
+import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router";
+import { Drawer } from "expo-router/drawer";
+import * as SplashScreen from "expo-splash-screen";
+import { HeroUINativeProvider, useThemeColor } from "heroui-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { useUniwind } from "uniwind";
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const { theme } = useUniwind();
+  const foreground = useThemeColor("foreground");
+  const background = useThemeColor("background");
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <HeroUINativeProvider>
-        <ThemeProvider value={theme === 'dark' ? DarkTheme : DefaultTheme}>
-          <AnimatedSplashOverlay />
-          <AppTabs />
-        </ThemeProvider>
-      </HeroUINativeProvider>
+      <KeyboardProvider>
+        <HeroUINativeProvider>
+          <ThemeProvider value={theme === "dark" ? DarkTheme : DefaultTheme}>
+            {/* TODO(Leo): what does this do? */}
+            <AnimatedSplashOverlay />
+            <Drawer
+              drawerContent={(props) => <ChatDrawerContent {...props} />}
+              screenOptions={{
+                headerTintColor: foreground,
+                // headerShadowVisible removes shadow/elevation/border; the explicit background
+                // removes the color seam (header defaults to colors.card, not bg-background).
+                headerShadowVisible: false,
+                headerStyle: { backgroundColor: background },
+                // Default drawer width is 360dp (minus 56 on narrow screens); 100% covers the
+                // full window on native (getDrawerWidth converts the percentage) and web.
+                // The library hardcodes right-side corner radii for a 'front' drawer; at full
+                // width those notches expose the screen behind, so square the corners off.
+                drawerStyle: {
+                  width: "100%",
+                  borderTopRightRadius: 0,
+                  borderBottomRightRadius: 0,
+                },
+              }}
+            >
+              <Drawer.Screen name="index" options={{ title: "" }} />
+              <Drawer.Screen name="chat/[id]" options={{ title: "" }} />
+            </Drawer>
+          </ThemeProvider>
+        </HeroUINativeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
