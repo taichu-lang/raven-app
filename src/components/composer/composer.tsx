@@ -1,39 +1,33 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { ChatComposer, type ChatComposerValue } from "./chat-composer";
 import { ModelSelect } from "./model-select";
 import { SkillSelect } from "./skill-select";
 
 interface AppChatComposerProps {
-  streaming?: boolean;
   disabled?: boolean;
-  onStop?: () => void;
+  /** Drawer slot above the input: progress notifications, human-in-the-loop questions. */
+  drawer?: ReactNode;
   status?: { type: "error" | "warning"; message: string };
   onSubmit: (value: ChatComposerValue) => void;
 }
 
 /**
- * The app's wired composer: foot actions are the skill ("+") and model selectors,
- * matching the web's BaseChatComposer composition.
+ * The app's wired composer (web reference: base-ui/core/chat/Composer.tsx): foot actions are the
+ * skill ("+") and model selectors. Send/stop state comes from the conversation's chat store.
  */
-export function AppChatComposer({
-  streaming,
-  disabled,
-  onStop,
-  status,
-  onSubmit,
-}: AppChatComposerProps) {
+export function AppChatComposer({ disabled, drawer, status, onSubmit }: AppChatComposerProps) {
   return (
     <ChatComposer
       input={{ placeholder: "Ask anything…" }}
+      drawer={drawer}
       footActions={
         <View className="flex-row items-center gap-1">
           <SkillSelect />
           <ModelSelect />
         </View>
       }
-      streaming={streaming}
       disabled={disabled}
-      onStop={onStop}
       status={status}
       onSubmit={onSubmit}
     />

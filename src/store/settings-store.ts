@@ -1,13 +1,32 @@
-import { DEFAULT_MODEL } from "@/lib/chat-config";
-import { create } from "zustand";
+// Ported from raven-ai base-ui/core/hooks/usePreference.tsx (model part).
 
-interface SettingsStoreValue {
-  /** Model used for the next chat request. */
+import { secureJSONStorage } from '@/lib/token';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+export interface ModelPreference {
+  /** Model id. */
   model: string;
-  setModel: (model: string) => void;
+  /** Set when the model is served by one of the user's custom providers (BYOK). */
+  providerId?: number;
 }
 
-export const useSettingsStore = create<SettingsStoreValue>((set) => ({
-  model: DEFAULT_MODEL,
-  setModel: (model) => set({ model }),
-}));
+interface SettingsStoreValue {
+  /** Model for the next chat request; null means "auto" (the server default). */
+  model: ModelPreference | null;
+  setModel: (model: ModelPreference | null) => void;
+}
+
+export const useSettingsStore = create<SettingsStoreValue>()(
+  persist(
+    (set) => ({
+      model: null,
+      setModel: (model) => set({ model }),
+    }),
+    {
+      name: 'raven.preference',
+      storage: createJSONStorage(() => secureJSONStorage),
+      partialize: ({ model }) => ({ model }),
+    },
+  ),
+);

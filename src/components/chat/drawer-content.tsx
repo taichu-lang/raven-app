@@ -1,17 +1,74 @@
+import { getBalance } from "@/lib/api";
+import { useAuthStore } from "@/store/auth-store";
 import { useConversationsStore } from "@/store/conversations-store";
+import { getUserName } from "@/types/chat";
 import { usePathname, useRouter } from "expo-router";
-import type { DrawerContentComponentProps } from "expo-router/drawer";
-import { Button, Spinner, useToast } from "heroui-native";
-import { SquarePen } from "lucide-react-native";
-import { useCallback, useEffect } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { useDrawerStatus, type DrawerContentComponentProps } from "expo-router/drawer";
+import { Avatar, Button, Spinner, useThemeColor, useToast } from "heroui-native";
+import { LogOut, SquarePen } from "lucide-react-native";
+import { useCallback, useEffect, useState } from "react";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+/** Credits are decimal strings; show two decimals. */
+function formatCredits(balance: string): string {
+  const value = Number(balance);
+  return Number.isFinite(value) ? value.toFixed(2) : balance;
+}
+
+function AccountFooter() {
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const muted = useThemeColor("muted");
+  const drawerStatus = useDrawerStatus();
+  const [balance, setBalance] = useState<string | null>(null);
+
+  // Refresh the balance each time the drawer opens; it changes with every turn.
+  useEffect(() => {
+    if (drawerStatus !== "open") return;
+    let cancelled = false;
+    getBalance()
+      .then((b) => !cancelled && setBalance(b.balance))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [drawerStatus]);
+
+  const name = user ? getUserName(user) : "";
+
+  return (
+    <View className="flex-row items-center gap-3 border-t border-separator px-4 py-3">
+      <Avatar size="sm" alt={name || "User"}>
+        <Avatar.Fallback>{(name[0] ?? "?").toUpperCase()}</Avatar.Fallback>
+      </Avatar>
+      <View className="flex-1">
+        <Text numberOfLines={1} className="text-sm font-medium text-foreground">
+          {name || "Signed in"}
+        </Text>
+        {balance !== null && (
+          <Text className="text-xs text-muted">{formatCredits(balance)} credits</Text>
+        )}
+      </View>
+      <Button
+        isIconOnly
+        size="sm"
+        variant="ghost"
+        accessibilityLabel="Sign out"
+        onPress={() => void logout()}
+      >
+        <LogOut size={18} color={muted} />
+      </Button>
+    </View>
+  );
+}
 
 export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { toast } = useToast();
-  const { conversations, loading, refresh } = useConversationsStore();
+  const status = useAuthStore((s) => s.status);
+  const { conversations, loading, loadingMore, refresh, loadMore } = useConversationsStore();
 
   const refreshRecents = useCallback(async () => {
     try {
@@ -22,8 +79,14 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
   }, [refresh, toast]);
 
   useEffect(() => {
-    void refreshRecents();
-  }, [refreshRecents]);
+    if (status === "authenticated") {
+      void refreshRecents();
+    }
+  }, [status, refreshRecents]);
+
+  if (status !== "authenticated") {
+    return null;
+  }
 
   const goNewChat = () => {
     navigation.closeDrawer();
@@ -37,9 +100,7 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
 
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <Text className="px-4 pb-4 text-2xl font-bold text-foreground pt-4">
-        Raven
-      </Text>
+      <Text className="px-4 pb-4 pt-4 text-2xl font-bold text-foreground">Raven</Text>
 
       <View className="px-3 pb-2">
         <Button variant="secondary" onPress={goNewChat}>
@@ -48,14 +109,13 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
         </Button>
       </View>
 
-      <Text className="px-4 pb-1 pt-4 text-xs font-medium text-muted">
-        Recents
-      </Text>
+      <Text className="px-4 pb-1 pt-4 text-xs font-medium text-muted">Recents</Text>
 
       {loading && conversations.length === 0 ? (
         <Spinner className="mt-6 self-center" />
       ) : (
         <FlatList
+          className="flex-1"
           data={conversations}
           keyExtractor={(c) => c.conversation_id}
           renderItem={({ item }) => {
@@ -73,9 +133,24 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
               </Pressable>
             );
           }}
+          ListEmptyComponent={
+            <Text className="px-4 pt-2 text-sm text-muted">No conversations yet.</Text>
+          }
+          ListFooterComponent={
+            loadingMore ? <Spinner size="sm" className="my-3 self-center" /> : undefined
+          }
+          onEndReached={() => {
+            loadMore().catch(() => {});
+          }}
+          onEndReachedThreshold={0.5}
+          refreshControl={
+            <RefreshControl refreshing={loading} onRefresh={() => void refreshRecents()} />
+          }
           contentContainerStyle={{ paddingBottom: 16 }}
         />
       )}
+
+      <AccountFooter />
     </SafeAreaView>
   );
 }

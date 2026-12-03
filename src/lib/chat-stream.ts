@@ -1,150 +1,252 @@
-// Ported from raven-ai base-ui/core/hooks/useEventSource.tsx, as a plain function taking the
-// chat store api so it stays React-free; toasts happen in the screen.
+// Ported from raven-ai base-ui/core/hooks/useEventSource.tsx, as a plain function taking the chat
+// store api so it stays React-free; toasts happen in the screen.
 
 import type { StoreApi } from 'zustand';
 
-import { useConversationsStore } from '@/store/conversations-store';
 import type { ChatStoreValue } from '@/store/chat-store';
-import type { BaseMessage, Conversation, Skill } from '@/types/chat';
+import { useConversationsStore } from '@/store/conversations-store';
+import { useSettingsStore } from '@/store/settings-store';
+import {
+  parseQuestionCall,
+  pendingQuestions,
+  type Conversation,
+  type HumanConfirmation,
+  type Message,
+  type Skill,
+  type ToolCallContent,
+  type ToolResultContent,
+  type Turn,
+} from '@/types/chat';
 
-import { API_URL } from './config';
+import { authHeaders, chatUrl } from './api';
 import { fetchEventSource } from './sse';
 
-// One turn represents one conversation round, begin with a user message.
-// One turn is consists of one or more iterations, ex: llm -> function -> llm.
-// So one user input might receive multiple assistant messages.
 const EventType = {
   ConversationStart: 'conversation.start',
   TurnStart: 'turn.start',
+  ReasoningDelta: 'llm.reasoning.delta',
   Delta: 'llm.delta',
   IterationDone: 'llm.complete',
+  ToolCall: 'tool.call',
+  ToolResult: 'tool.result',
   TurnEnd: 'turn.end',
+  HumanInLoop: 'runtime.hitl',
 } as const;
 
-interface ChatRequestMeta {
-  skills?: Skill[];
+/** The user's answers to a pending question tool call. */
+export interface Resumption {
+  /** The id and name of the tool call that asked the questions. */
+  id: string;
+  name: string;
+  /** question id -> the selected option label. */
+  answers: Record<string, string>;
 }
 
+/** A request either starts a new turn (text) or resumes a turn paused by human-in-the-loop. */
 export interface ChatRequest {
-  text: string;
-  model: string;
-  metadata: ChatRequestMeta;
+  text?: string;
+  metadata?: { skills?: Skill[] };
+  resume?: Resumption;
 }
 
 interface TurnStartEventData {
-  input: BaseMessage[];
+  turn_seq: number;
+  messages: Message[] | null;
 }
 
 export interface SendChatMessageOptions {
   conversationId: string;
   request: ChatRequest;
   store: StoreApi<ChatStoreValue>;
-  /** AbortController of this turn; aborting marks the stream interrupted. */
-  signal?: AbortSignal;
-  onConversationCreated?: (conversation: Conversation) => void;
   onTurnStarted?: (messageId: string) => void;
+  /** The conversation title is ready (conversation.start). */
+  onConversationCreated?: (conversation: Conversation) => void;
+  /** The request failed (not called when the user cancelled it). */
+  onError?: (error: unknown) => void;
 }
 
-// event: llm.delta, data: {"id":"msg_0362…","role":"assistant","contents":[{"text":"Hello","type":"text"}]}
-// event: llm.complete, data: {"id":"resp_0362…","role":"assistant","contents":[{"text":"Hello! 😊","type":"text"}]}
-// event: turn.end, data: [DONE]
+function parse<T>(data: string): T | null {
+  try {
+    return JSON.parse(data) as T;
+  } catch {
+    return null;
+  }
+}
+
+// Message flow on the stream. A turn (one user message) spans one or more iterations; each
+// iteration is one model call, optionally preceded by the tool calls that feed it:
+//
+//   conversation.start      once per conversation; no strict ordering with turn.start.
+//   turn.start
+//   |  iteration 1
+//   |    tool.call           only when tools are involved; tools run in parallel, so
+//   |    tool.result         tool.call and tool.result interleave.
+//   |    llm.reasoning.delta
+//   |    llm.delta           the first llm.delta means the tool calls are done.
+//   |    llm.complete        ends the iteration, not the turn.
+//   |  iteration 2..n        when the previous reply requests more tools.
+//   |  runtime.hitl          the model asked the user a question; the turn pauses.
+//   turn.end                 after the final iteration (also sent when paused for approval).
+//
+// A resume request (answers to runtime.hitl) streams turn.start again with the same turn_seq and
+// the tool result message, and the turn continues.
 export async function sendChatMessage({
   conversationId,
   request,
   store,
-  signal,
-  onConversationCreated,
   onTurnStarted,
+  onConversationCreated,
+  onError,
 }: SendChatMessageOptions): Promise<void> {
-  const { setStatus, addUserMessage, onStream, stopStreaming } = store.getState();
+  const {
+    beginRequest,
+    endRequest,
+    failTurn,
+    startTurn,
+    endTurn,
+    onStream,
+    onReasoningStream,
+    onStreamDone,
+    onToolCall,
+    onToolResult,
+    onConfirmation,
+  } = store.getState().actions;
+  const preference = useSettingsStore.getState().model;
 
-  const onConversationStart = (data: string) => {
-    const c = JSON.parse(data) as Conversation;
-    onConversationCreated?.(c);
-    // A brand-new conversation just appeared on the server; refresh the drawer recents.
-    void useConversationsStore.getState().refresh();
-  };
-
-  // Before agent execution, a metadata event will be accepted, which belongs to each turn.
-  const onTurnStart = (data: string) => {
-    // The 'assistant_id' returns from the server, and is immutable, then the message list will not
-    // be re-rendered.
-    const meta = JSON.parse(data) as TurnStartEventData;
-    const message = meta.input[0];
-    addUserMessage(message);
-    onTurnStarted?.(message.id);
-  };
-
-  const onDelta = (data: string) => {
-    const message = JSON.parse(data) as BaseMessage;
-    for (const content of message.contents) {
-      if (content.type === 'text') {
-        onStream(message.id, content.text);
+  const handlers: Record<string, (data: string) => void> = {
+    [EventType.ConversationStart]: (data) => {
+      const conversation = parse<Conversation>(data);
+      if (conversation) {
+        useConversationsStore.getState().upsert(conversation);
+        onConversationCreated?.(conversation);
       }
-    }
+    },
+
+    [EventType.TurnStart]: (data) => {
+      const meta = parse<TurnStartEventData>(data);
+      if (!meta) {
+        return;
+      }
+      const messages = meta.messages ?? [];
+      // A resumed turn carries the tool result, not a new user message; the store keeps the open
+      // turn so the resumed stream continues it.
+      startTurn(meta.turn_seq, messages);
+      const first = messages[0];
+      if (first?.role === 'user') {
+        onTurnStarted?.(first.id);
+      }
+    },
+
+    [EventType.ReasoningDelta]: (data) => {
+      const message = parse<Message>(data);
+      for (const content of message?.contents ?? []) {
+        if (content.type === 'text') {
+          onReasoningStream(message!.id, content.text);
+        }
+      }
+    },
+
+    [EventType.Delta]: (data) => {
+      const message = parse<Message>(data);
+      for (const content of message?.contents ?? []) {
+        if (content.type === 'text') {
+          onStream(message!.id, content.text);
+        }
+      }
+    },
+
+    [EventType.IterationDone]: (data) => {
+      const message = parse<Message>(data);
+      if (message) {
+        onStreamDone(message);
+      }
+    },
+
+    [EventType.ToolCall]: () => onToolCall(),
+
+    // Attach results to the matching ToolCallContent so the tool card can show the outcome.
+    [EventType.ToolResult]: (data) => {
+      const message = parse<Message>(data);
+      onToolResult(
+        (message?.contents ?? []).filter(
+          (content): content is ToolResultContent => content.type === 'tool_result',
+        ),
+      );
+    },
+
+    [EventType.HumanInLoop]: (data) => {
+      const payload = parse<ToolCallContent[] | { scope?: string; data?: unknown }>(data);
+      let confirmation: HumanConfirmation[] = [];
+      if (Array.isArray(payload)) {
+        // The pending tool calls the agent paused on.
+        confirmation = payload.flatMap((call) => {
+          const parsed = parseQuestionCall(call);
+          return parsed ? [parsed] : [];
+        });
+      } else {
+        // `{ scope, data }` form: no tool call id in the payload, so find the unanswered question
+        // call in the turn (it landed with llm.complete).
+        const turn = store.getState().turn;
+        confirmation = turn ? pendingQuestions(turn) : [];
+      }
+      if (confirmation.length > 0) {
+        onConfirmation(confirmation);
+      }
+    },
+
+    [EventType.TurnEnd]: (data) => {
+      // The agent sends turn.end even if an approval is pending, to release the resources bound
+      // to the turn; endTurn keeps the turn open in that case and settles it otherwise.
+      endTurn(parse<Partial<Turn>>(data) ?? undefined);
+    },
   };
 
-  const onAssistantComplete = (data: string) => {
-    const message = JSON.parse(data) as BaseMessage;
-    stopStreaming('done', message);
-  };
-
+  // The controller lives in the chat store, not in the caller: its lifetime follows the request
+  // (which for the first turn spans the new-chat -> conversation navigation). beginRequest also
+  // aborts any previous request and dismisses a pending confirmation, which a resume answers.
+  const abort = beginRequest();
+  let failed = false;
   try {
-    setStatus('sending');
-    await fetchEventSource(`${API_URL}/api/v1/chat/${conversationId}`, {
+    await fetchEventSource(chatUrl(conversationId, preference?.providerId), {
       method: 'POST',
-      headers: {
+      headers: authHeaders({
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-      },
-      body: JSON.stringify(request),
-      signal,
+      }),
+      body: JSON.stringify({ ...request, model: preference?.model ?? '' }),
+      signal: abort.signal,
       onmessage(ev) {
-        switch (ev.event) {
-          case 'error':
-            console.error('on error: ', ev.data);
-            stopStreaming('error');
-            setStatus('idle');
-            break;
-
-          case EventType.ConversationStart:
-            onConversationStart(ev.data);
-            break;
-
-          case EventType.TurnStart:
-            onTurnStart(ev.data);
-            break;
-
-          case EventType.Delta:
-            onDelta(ev.data);
-            break;
-
-          case EventType.IterationDone:
-            onAssistantComplete(ev.data);
-            break;
-
-          case EventType.TurnEnd:
-            setStatus('idle');
-            break;
-
-          default:
-            console.log('on message: ', ev.event, ev.data);
-            break;
+        if (ev.event === 'error') {
+          console.error('chat stream error: ', ev.data);
+          failed = true;
+          failTurn(abort);
+          onError?.(new Error(ev.data));
+          return;
+        }
+        const handler = handlers[ev.event];
+        if (handler) {
+          handler(ev.data);
+        } else {
+          console.log('chat stream: unhandled event ', ev.event);
         }
       },
-      onclose() {
-        // The server closed the stream; make sure nothing keeps spinning if turn.end was missed.
-        setStatus('idle');
-      },
     });
-  } catch (err) {
-    // Handles network/HTTP errors and user aborts (aborted read() rejects).
-    if (signal?.aborted) {
-      stopStreaming('interrupted');
-    } else {
-      console.error('on error: ', err);
-      stopStreaming('error');
+
+    // The stream closed without turn.end (ex: the server dropped the connection mid-turn).
+    const { turn, confirmation, abortController } = store.getState();
+    if (!failed && abortController === abort && turn && confirmation.length === 0) {
+      failTurn(abort);
+      onError?.(new Error('The connection closed before the turn finished.'));
     }
-    setStatus('idle');
+  } catch (err) {
+    // Network/HTTP errors and user aborts (an aborted read() rejects).
+    if (!abort.signal.aborted) {
+      console.error('chat stream error: ', err);
+      failTurn(abort);
+      onError?.(err);
+    }
+  } finally {
+    // Unregister the controller; a no-op if a newer request has already superseded this one.
+    endRequest(abort);
   }
 }

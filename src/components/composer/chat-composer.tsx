@@ -4,8 +4,9 @@
 //
 // RN difference from the web version: TextInput cannot host inline atom views, so skills live in a
 // removable chips row above the TextInput instead of inside the text; the `markdown` serialization
-// appends skill references at the end of the text.
+// prepends them as the same `<skill>` xml tags the web editor inlines.
 
+import { useChat, useChatActions } from "@/store/chat-store";
 import type { Skill } from "@/types/chat";
 import { Button, useThemeColor, type ButtonRootProps } from "heroui-native";
 import { ArrowUp, CircleX, Square, TriangleAlert } from "lucide-react-native";
@@ -23,7 +24,7 @@ import { ChatComposerInput } from "./composer-input";
 export interface ChatComposerValue {
   /** Plain text of the input; skills are not included. */
   text: string;
-  /** Text with each skill appended as `[name](file://installation)`, ready to render as markdown. */
+  /** Text with each skill as `<skill>` xml, ready to render as markdown (see markdown-text.tsx). */
   markdown: string;
   /** Skills in the input, in selection order. */
   skills: Skill[];
@@ -60,6 +61,12 @@ export function useChatComposer(): ChatComposerContextValue {
   return ctx;
 }
 
+/** The `<skill>` xml the web editor serializes a skill to; markdown-text.tsx renders it. */
+export function serializeSkill(skill: Skill): string {
+  const attr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return `<skill name="${attr(skill.name)}" source="${attr(skill.source)}"></skill>`;
+}
+
 interface ComposerStatus {
   type: "error" | "warning";
   message: string;
@@ -87,12 +94,15 @@ export interface ChatComposerProps {
    */
   footActions?: ReactNode;
 
+  /**
+   * Slot: right-aligned contextual info in the footer, before the send button (ex: model).
+   */
+  footContext?: ReactNode;
+
+  /**
+   * Disable any interaction with the composer.
+   */
   disabled?: boolean;
-
-  /** While streaming, the send button becomes a stop button. */
-  streaming?: boolean;
-
-  onStop?: () => void;
 
   status?: ComposerStatus;
 
@@ -129,14 +139,7 @@ function ChatComposerProvider({
 
   const getValue = (): ChatComposerValue => {
     const markdown =
-      text +
-      skills
-        .map((s) =>
-          s.installation
-            ? ` [${s.name}](file://${s.installation})`
-            : ` ${s.name}`,
-        )
-        .join("");
+      skills.map((s) => serializeSkill(s) + " ").join("") + text;
     return { text, markdown, skills, isEmpty };
   };
 
@@ -186,13 +189,23 @@ function ChatComposerProvider({
   );
 }
 
-function ChatComposerDrawer({ children }: { children: ReactNode }) {
+/**
+ * Wraps content of the composer's drawer slot (notifications, human-in-the-loop questions...).
+ * The slot itself is not wrapped by default, as it may be a component that renders null.
+ */
+export function ChatComposerDrawer({
+  children,
+  className = "flex-row flex-wrap items-center gap-1.5",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <View className="px-4 py-3">
-      <View className="h-5 w-full items-center justify-center">
-        <View className="h-0.5 w-4 rounded-full bg-background-inverse/80" />
+    <View className="px-4 pb-1 pt-1.5">
+      <View className="h-4 w-full items-center justify-center">
+        <View className="h-0.5 w-4 rounded-full bg-muted/60" />
       </View>
-      <View className="flex-row flex-wrap gap-1.5">{children}</View>
+      <View className={className}>{children}</View>
     </View>
   );
 }
@@ -233,17 +246,26 @@ function ChatComposerLayout({
   headerActions,
   headerContext,
   footActions,
+  footContext,
   status,
-  streaming,
-  onStop,
   disabled,
 }: Omit<ChatComposerProps, "input" | "onSubmit">) {
   const { isEmpty, submit } = useChatComposer();
-  const accentForeground = useThemeColor("accent-foreground");
+  const [accentForeground, dangerForeground] = useThemeColor([
+    "accent-foreground",
+    "danger-foreground",
+  ]);
+  // Stop comes from the chat store, not from the composer: the controller of the in-flight
+  // request is registered there by the request sender, so this button aborts the conversation's
+  // request regardless of which composer instance started it.
+  const chatStatus = useChat((s) => s.status);
+  const { cancelRequest } = useChatActions();
+  // While waiting for an answer the turn is paused, not running: there is nothing to stop.
+  const running = chatStatus !== "idle" && chatStatus !== "approval";
 
   return (
     <View className="w-full flex-col rounded-3xl bg-background-secondary">
-      {drawer && <ChatComposerDrawer>{drawer}</ChatComposerDrawer>}
+      {drawer}
       {/* zIndex keeps the body painted above the status banner, which tucks under it via -mt-7
           (on the web this falls out of the CSS paint order; RN paints later siblings on top). */}
       <View className="flex-col gap-2 rounded-3xl p-3" style={{ zIndex: 1 }}>
@@ -258,19 +280,25 @@ function ChatComposerLayout({
         <View className="min-h-0 flex-row items-center">
           {footActions}
           <View className="flex-1" />
-          {streaming ? (
-            <ChatComposeButton variant="primary" onPress={onStop}>
+          {footContext}
+          {running ? (
+            <ChatComposeButton
+              variant="danger"
+              onPress={cancelRequest}
+              accessibilityLabel="Stop"
+            >
               <Square
                 size={14}
-                color={accentForeground}
-                fill={accentForeground}
+                color={dangerForeground}
+                fill={dangerForeground}
               />
             </ChatComposeButton>
           ) : (
             <ChatComposeButton
               variant="primary"
-              isDisabled={isEmpty || disabled}
+              isDisabled={isEmpty || disabled || chatStatus === "approval"}
               onPress={submit}
+              accessibilityLabel="Send"
             >
               <ArrowUp size={16} color={accentForeground} />
             </ChatComposeButton>
