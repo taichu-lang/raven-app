@@ -11,14 +11,14 @@ interface ConversationsStoreValue {
   /** False once a page shorter than PAGE_SIZE arrived. */
   hasMore: boolean;
 
-  /** Reload the most recent page of conversations. */
-  refresh: () => Promise<void>;
+  /**
+   * Reload the most recent page of conversations. `silent` skips the loading flag, for background
+   * syncs that should not show the pull-to-refresh spinner.
+   */
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
 
   /** Append the next (older) page; cursor pagination by `id`. */
   loadMore: () => Promise<void>;
-
-  /** Merge a conversation pushed by the stream (conversation.start: the title is ready). */
-  upsert: (conversation: Conversation) => void;
 
   reset: () => void;
 }
@@ -29,13 +29,17 @@ export const useConversationsStore = create<ConversationsStoreValue>((set, get) 
   loadingMore: false,
   hasMore: true,
 
-  refresh: async () => {
-    set({ loading: true });
+  refresh: async ({ silent = false } = {}) => {
+    if (!silent) {
+      set({ loading: true });
+    }
     try {
       const conversations = await listConversations(0, PAGE_SIZE);
       set({ conversations, hasMore: conversations.length === PAGE_SIZE });
     } finally {
-      set({ loading: false });
+      if (!silent) {
+        set({ loading: false });
+      }
     }
   },
 
@@ -62,15 +66,6 @@ export const useConversationsStore = create<ConversationsStoreValue>((set, get) 
       set({ loadingMore: false });
     }
   },
-
-  upsert: (conversation) =>
-    set((state) => {
-      const rest = state.conversations.filter(
-        (c) => c.conversation_id !== conversation.conversation_id,
-      );
-      // Newest first: a just-created conversation goes on top.
-      return { conversations: [conversation, ...rest] };
-    }),
 
   reset: () => set({ conversations: [], hasMore: true }),
 }));

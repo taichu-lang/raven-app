@@ -4,7 +4,6 @@
 import type { StoreApi } from 'zustand';
 
 import type { ChatStoreValue } from '@/store/chat-store';
-import { useConversationsStore } from '@/store/conversations-store';
 import { useSettingsStore } from '@/store/settings-store';
 import {
   parseQuestionCall,
@@ -117,7 +116,6 @@ export async function sendChatMessage({
     [EventType.ConversationStart]: (data) => {
       const conversation = parse<Conversation>(data);
       if (conversation) {
-        useConversationsStore.getState().upsert(conversation);
         onConversationCreated?.(conversation);
       }
     },
