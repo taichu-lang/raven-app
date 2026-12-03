@@ -6,13 +6,14 @@ import {
   FieldError,
   Input,
   InputOTP,
+  type InputOTPRef,
   Label,
   REGEXP_ONLY_DIGITS,
   Spinner,
   TextField,
   useToast,
 } from "heroui-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -48,6 +49,14 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
   const [pending, setPending] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState("");
+  const otpRef = useRef<InputOTPRef>(null);
+  // Bumped to request focus on the OTP input. Focus runs in an effect because on the first send
+  // the input only mounts on the re-render after `sent` flips.
+  const [focusRequest, setFocusRequest] = useState(0);
+
+  useEffect(() => {
+    if (focusRequest > 0) otpRef.current?.focus();
+  }, [focusRequest]);
 
   // Resend countdown, started whenever a code is issued.
   useEffect(() => {
@@ -64,6 +73,7 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
       await sendOtp(email.trim());
       setSent(true);
       setCountdown(RESEND_COOLDOWN_S);
+      setFocusRequest((n) => n + 1);
       toast.show({ label: "Verification code sent", variant: "success" });
     } catch {
       setError("Failed to send the code. Please try again later.");
@@ -81,6 +91,7 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
     if (result !== ApiCode.OK) {
       setError(loginErrorMessage(result, "otp"));
       setCode("");
+      setFocusRequest((n) => n + 1);
     }
   };
 
@@ -97,12 +108,15 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
         <View className="gap-2">
           <Label>Verification code</Label>
           <InputOTP
+            ref={otpRef}
             maxLength={OTP_LENGTH}
             pattern={REGEXP_ONLY_DIGITS}
             value={code}
             onChange={setCode}
             onComplete={(value) => void submit(value)}
             isDisabled={pending}
+            // Let iOS/Android suggest the received code above the keyboard.
+            textInputProps={{ autoComplete: "one-time-code", textContentType: "oneTimeCode" }}
           >
             <InputOTP.Group>
               {({ slots }) => (

@@ -9,7 +9,11 @@ import { Avatar, Button, Card, Spinner, useThemeColor, useToast } from "heroui-n
 import { LogOut, Settings, SquarePen } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView as RNSafeAreaView } from "react-native-safe-area-context";
+import { withUniwind } from "uniwind";
+
+// Uniwind only maps `className` on core RN components; third-party ones must be wrapped.
+const SafeAreaView = withUniwind(RNSafeAreaView);
 
 /** Credits are decimal strings; show two decimals. */
 function formatCredits(balance: string): string {

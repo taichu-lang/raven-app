@@ -34,6 +34,23 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
+## Styling (Uniwind)
+
+Styling uses **Uniwind** (Tailwind for React Native), not NativeWind.
+
+- `className` works out of the box only on core `react-native` components (`View`, `Text`, `Pressable`, `ScrollView`, `FlatList`, `TextInput`, `Image`, …) and on `heroui-native` components.
+- Any other third-party component (e.g. `SafeAreaView` from `react-native-safe-area-context`, `expo-image`, `expo-blur`, `LinearGradient`) silently ignores `className`. Wrap it once at module scope before passing `className`:
+
+  ```tsx
+  import { SafeAreaView as RNSafeAreaView } from "react-native-safe-area-context";
+  import { withUniwind } from "uniwind";
+
+  const SafeAreaView = withUniwind(RNSafeAreaView);
+  ```
+
+- Don't call `withUniwind` inside a component body (it creates a new component every render).
+- If a class seems to have no effect (layout collapses, missing background), first check whether the element is a non-core component that needs `withUniwind`.
+
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
