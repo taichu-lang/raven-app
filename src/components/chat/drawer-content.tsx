@@ -4,8 +4,18 @@ import { useAuthStore } from "@/store/auth-store";
 import { useConversationsStore } from "@/store/conversations-store";
 import { getUserName } from "@/types/chat";
 import { usePathname, useRouter } from "expo-router";
-import { useDrawerStatus, type DrawerContentComponentProps } from "expo-router/drawer";
-import { Avatar, Button, Card, Spinner, useThemeColor, useToast } from "heroui-native";
+import {
+  useDrawerStatus,
+  type DrawerContentComponentProps,
+} from "expo-router/drawer";
+import {
+  Avatar,
+  Button,
+  Card,
+  Spinner,
+  useThemeColor,
+  useToast,
+} from "heroui-native";
 import { LogOut, Settings, SquarePen } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
@@ -19,6 +29,23 @@ const SafeAreaView = withUniwind(RNSafeAreaView);
 function formatCredits(balance: string): string {
   const value = Number(balance);
   return Number.isFinite(value) ? value.toFixed(2) : balance;
+}
+
+function ProfileAction({
+  children,
+  text,
+  onPress,
+}: {
+  children: React.ReactNode;
+  text: string;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable className="flex-col items-center gap-1" onPress={onPress}>
+      {children}
+      <Text className="text-xs text-center">{text}</Text>
+    </Pressable>
+  );
 }
 
 function ProfileCard() {
@@ -44,35 +71,35 @@ function ProfileCard() {
   const name = user ? getUserName(user) : "";
 
   return (
-    <Card variant="secondary" className="mx-3 gap-3 p-3">
+    <Card variant="default" className="mx-3 gap-3 p-3">
       <View className="flex-row items-center gap-3">
         <Avatar size="sm" alt={name || "User"}>
-          <Avatar.Fallback>{(name[0] ?? "?").toUpperCase()}</Avatar.Fallback>
+          <Avatar.Fallback>
+            {(name.slice(0, 2) ?? "?").toUpperCase()}
+          </Avatar.Fallback>
         </Avatar>
         <View className="flex-1">
           <Card.Title numberOfLines={1} className="text-sm">
             {name || "Signed in"}
           </Card.Title>
           {balance !== null && (
-            <Card.Description className="text-xs">{formatCredits(balance)} credits</Card.Description>
+            <Card.Description className="text-xs">
+              {formatCredits(balance)} credits
+            </Card.Description>
           )}
         </View>
       </View>
 
-      <Card.Footer className="flex-row gap-2">
-        <Button
-          size="sm"
-          variant="tertiary"
-          className="flex-1"
+      <Card.Footer className="flex-row gap-4 justify-between px-4">
+        <ProfileAction
+          text="Settings"
           onPress={() => toast.show({ label: "Settings coming soon" })}
         >
           <Settings size={16} color={muted} />
-          <Button.Label>Settings</Button.Label>
-        </Button>
-        <Button size="sm" variant="tertiary" className="flex-1" onPress={() => void logout()}>
+        </ProfileAction>
+        <ProfileAction text="Sign out" onPress={() => void logout()}>
           <LogOut size={16} color={muted} />
-          <Button.Label>Sign out</Button.Label>
-        </Button>
+        </ProfileAction>
       </Card.Footer>
     </Card>
   );
@@ -84,7 +111,8 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
   const { toast } = useToast();
   const status = useAuthStore((s) => s.status);
   const accentForeground = useThemeColor("accent-foreground");
-  const { conversations, loading, loadingMore, refresh, loadMore } = useConversationsStore();
+  const { conversations, loading, loadingMore, refresh, loadMore } =
+    useConversationsStore();
 
   const refreshRecents = useCallback(async () => {
     try {
@@ -129,7 +157,9 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
       <ProfileCard />
 
       <View className="flex-1">
-        <Text className="px-4 pb-1 pt-4 text-xs font-medium text-muted">Recents</Text>
+        <Text className="px-4 pb-1 pt-4 text-xs font-medium text-muted">
+          Recents
+        </Text>
 
         {loading && conversations.length === 0 ? (
           <Spinner className="mt-6 self-center" />
@@ -154,17 +184,24 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
               );
             }}
             ListEmptyComponent={
-              <Text className="px-4 pt-2 text-sm text-muted">No conversations yet.</Text>
+              <Text className="px-4 pt-2 text-sm text-muted">
+                No conversations yet.
+              </Text>
             }
             ListFooterComponent={
-              loadingMore ? <Spinner size="sm" className="my-3 self-center" /> : undefined
+              loadingMore ? (
+                <Spinner size="sm" className="my-3 self-center" />
+              ) : undefined
             }
             onEndReached={() => {
               loadMore().catch(() => {});
             }}
             onEndReachedThreshold={0.5}
             refreshControl={
-              <RefreshControl refreshing={loading} onRefresh={() => void refreshRecents()} />
+              <RefreshControl
+                refreshing={loading}
+                onRefresh={() => void refreshRecents()}
+              />
             }
             // Leave room so the last item can scroll above the floating New chat button.
             contentContainerStyle={{ paddingBottom: 80 }}
@@ -172,8 +209,16 @@ export function ChatDrawerContent({ navigation }: DrawerContentComponentProps) {
         )}
 
         {/* Floating New chat button over the bottom of the conversation list. */}
-        <View style={{ pointerEvents: "box-none" }} className="absolute inset-x-0 bottom-0 px-3 pb-3">
-          <Button variant="primary" className="shadow-lg" onPress={goNewChat}>
+        <View
+          style={{ pointerEvents: "box-none" }}
+          className="absolute inset-x-0 bottom-0 px-10 pb-3"
+        >
+          <Button
+            variant="primary"
+            className="shadow-lg"
+            onPress={goNewChat}
+            size="sm"
+          >
             <SquarePen size={16} color={accentForeground} />
             <Button.Label>New chat</Button.Label>
           </Button>

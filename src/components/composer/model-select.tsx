@@ -1,7 +1,7 @@
-import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { useCatalogStore } from "@/store/catalog-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { groupModelsByFamily, type ModelCatalog } from "@/types/chat";
+import { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import { Select, Separator, Skeleton, useThemeColor } from "heroui-native";
 import { Box, ChevronDown } from "lucide-react-native";
 import { Fragment, useEffect } from "react";
@@ -11,8 +11,12 @@ import { KeyboardController } from "react-native-keyboard-controller";
 // Web reference: base-ui/core/chat/ModelSelector.tsx. "Auto" (no model) lets the server pick.
 const AUTO = "auto";
 
-function modelKey(m: { model: string; providerId?: number } | ModelCatalog): string {
-  return "model" in m ? `${m.model}#${m.providerId ?? 0}` : `${m.id}#${m.provider_id ?? 0}`;
+function modelKey(
+  m: { model: string; providerId?: number } | ModelCatalog,
+): string {
+  return "model" in m
+    ? `${m.model}#${m.providerId ?? 0}`
+    : `${m.id}#${m.provider_id ?? 0}`;
 }
 
 /**
@@ -28,7 +32,9 @@ export function ModelSelect() {
     void loadModels();
   }, [loadModels]);
 
-  const selected = model ? models.find((m) => modelKey(m) === modelKey(model)) : undefined;
+  const selected = model
+    ? models.find((m) => modelKey(m) === modelKey(model))
+    : undefined;
   const value = selected
     ? { value: modelKey(selected), label: selected.name }
     : model
@@ -89,7 +95,7 @@ export function ModelSelect() {
               <View className="flex-1">
                 <Select.ItemLabel />
                 <Select.ItemDescription>
-                  Let Raven choose the model for each request
+                  Raven picks the right model
                 </Select.ItemDescription>
               </View>
               <Select.ItemIndicator />
@@ -113,7 +119,11 @@ export function ModelSelect() {
                   {family}
                 </Text>
                 {group.map((m) => (
-                  <Select.Item key={modelKey(m)} value={modelKey(m)} label={m.name}>
+                  <Select.Item
+                    key={modelKey(m)}
+                    value={modelKey(m)}
+                    label={m.name}
+                  >
                     <View className="flex-1">
                       <Select.ItemLabel />
                       {(m.provider_id || m.description) && (

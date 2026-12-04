@@ -1,3 +1,4 @@
+import { Logo } from "@/components/ui/logo";
 import { sendOtp } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { ApiCode, type LoginMethod } from "@/types/chat";
@@ -28,7 +29,9 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function loginErrorMessage(code: number, method: LoginMethod): string {
   switch (code) {
     case ApiCode.Credential:
-      return method === "otp" ? "Incorrect or expired code." : "Incorrect email or password.";
+      return method === "otp"
+        ? "Incorrect or expired code."
+        : "Incorrect email or password.";
     case ApiCode.AuthAbsent:
       return "This account has no password. Sign in with an email code instead.";
     case ApiCode.Input:
@@ -40,7 +43,13 @@ function loginErrorMessage(code: number, method: LoginMethod): string {
   }
 }
 
-function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) {
+function OtpForm({
+  email,
+  emailValid,
+}: {
+  email: string;
+  emailValid: boolean;
+}) {
   const login = useAuthStore((s) => s.login);
   const { toast } = useToast();
   const [code, setCode] = useState("");
@@ -86,7 +95,10 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
     if (value.length !== OTP_LENGTH || pending) return;
     setPending(true);
     setError("");
-    const result = await login({ method: "otp", credential: { email: email.trim(), code: value } });
+    const result = await login({
+      method: "otp",
+      credential: { email: email.trim(), code: value },
+    });
     setPending(false);
     if (result !== ApiCode.OK) {
       setError(loginErrorMessage(result, "otp"));
@@ -97,10 +109,18 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
 
   return (
     <View className="gap-4">
-      <Button variant="secondary" isDisabled={!emailValid || sending || countdown > 0} onPress={sendCode}>
+      <Button
+        variant="secondary"
+        isDisabled={!emailValid || sending || countdown > 0}
+        onPress={sendCode}
+      >
         {sending && <Spinner size="sm" />}
         <Button.Label>
-          {countdown > 0 ? `Resend in ${countdown}s` : sent ? "Resend code" : "Send code"}
+          {countdown > 0
+            ? `Resend in ${countdown}s`
+            : sent
+              ? "Resend code"
+              : "Send code"}
         </Button.Label>
       </Button>
 
@@ -116,7 +136,10 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
             onComplete={(value) => void submit(value)}
             isDisabled={pending}
             // Let iOS/Android suggest the received code above the keyboard.
-            textInputProps={{ autoComplete: "one-time-code", textContentType: "oneTimeCode" }}
+            textInputProps={{
+              autoComplete: "one-time-code",
+              textContentType: "oneTimeCode",
+            }}
           >
             <InputOTP.Group>
               {({ slots }) => (
@@ -134,7 +157,10 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
       {!!error && <Text className="text-sm text-danger">{error}</Text>}
 
       {sent && (
-        <Button isDisabled={code.length !== OTP_LENGTH || pending} onPress={() => void submit()}>
+        <Button
+          isDisabled={code.length !== OTP_LENGTH || pending}
+          onPress={() => void submit()}
+        >
           {pending && <Spinner size="sm" />}
           <Button.Label>Sign in</Button.Label>
         </Button>
@@ -143,7 +169,13 @@ function OtpForm({ email, emailValid }: { email: string; emailValid: boolean }) 
   );
 }
 
-function PasswordForm({ email, emailValid }: { email: string; emailValid: boolean }) {
+function PasswordForm({
+  email,
+  emailValid,
+}: {
+  email: string;
+  emailValid: boolean;
+}) {
   const login = useAuthStore((s) => s.login);
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
@@ -153,7 +185,10 @@ function PasswordForm({ email, emailValid }: { email: string; emailValid: boolea
     if (!emailValid || !password || pending) return;
     setPending(true);
     setError("");
-    const result = await login({ method: "password", credential: { email: email.trim(), password } });
+    const result = await login({
+      method: "password",
+      credential: { email: email.trim(), password },
+    });
     setPending(false);
     if (result !== ApiCode.OK) {
       setError(loginErrorMessage(result, "password"));
@@ -178,7 +213,10 @@ function PasswordForm({ email, emailValid }: { email: string; emailValid: boolea
 
       {!!error && <Text className="text-sm text-danger">{error}</Text>}
 
-      <Button isDisabled={!emailValid || !password || pending} onPress={() => void submit()}>
+      <Button
+        isDisabled={!emailValid || !password || pending}
+        onPress={() => void submit()}
+      >
         {pending && <Spinner size="sm" />}
         <Button.Label>Sign in</Button.Label>
       </Button>
@@ -208,7 +246,9 @@ export default function LoginScreen() {
       >
         <View className="w-full max-w-sm self-center gap-6">
           <View className="gap-1">
-            <Text className="text-3xl font-semibold text-foreground">Raven</Text>
+            <View className="py-4">
+              <Logo />
+            </View>
             <Text className="text-sm text-muted">
               {method === "otp"
                 ? "Sign in with your email. New accounts are created automatically."
@@ -238,15 +278,23 @@ export default function LoginScreen() {
             <PasswordForm email={email} emailValid={emailValid} />
           )}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setMethod(method === "otp" ? "password" : "otp")}
-            className="self-center py-2"
-          >
-            <Text className="text-sm text-accent">
-              {method === "otp" ? "Use a password instead" : "Use an email code instead"}
-            </Text>
-          </Pressable>
+          <View className="py-2 flex flex-col gap-1 items-center">
+            {method === "password" && (
+              <Text className="text-muted text-sm">
+                {"Forgot your password or don't have an account?"}
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setMethod(method === "otp" ? "password" : "otp")}
+            >
+              <Text className="text-sm text-accent">
+                {method === "otp"
+                  ? "Use a password instead"
+                  : "Sign in with an otp code"}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

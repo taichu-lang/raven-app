@@ -1,6 +1,3 @@
-// Ported from raven-ai base-ui/core/ui/Logo.tsx; the web <svg> becomes react-native-svg, and
-// `currentColor` comes from the theme's background-inverse (the web's text-background-inverse).
-
 import { useThemeColor } from "heroui-native";
 import { Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -24,13 +21,14 @@ export function LogoIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-/** The "R" mark followed by "aven", read as one word. */
 export function Logo() {
   return (
     // items-end approximates the web's baseline alignment: RN cannot baseline-align an Svg.
     <View className="flex-row items-end">
       <LogoIcon />
-      <Text className="text-lg font-semibold leading-none text-foreground">aven</Text>
+      <Text className="text-lg font-semibold leading-none text-foreground">
+        aven
+      </Text>
     </View>
   );
 }

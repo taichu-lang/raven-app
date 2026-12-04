@@ -14,5 +14,6 @@
     "ListFooterComponentClassName",
     "columnWrapperClassName"
   ],
-  "tailwindCSS.classFunctions": ["useResolveClassNames"]
+  "tailwindCSS.classFunctions": ["useResolveClassNames"],
+  "cSpell.words": ["heroui", "Pressable", "Recents", "Uniwind"]
 }
